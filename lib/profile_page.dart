@@ -1,5 +1,4 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 import 'package:local_auth/local_auth.dart';
 import 'about_page.dart';
@@ -9,40 +8,53 @@ class ProfilePage extends StatefulWidget {
   final bool isDark;
   final VoidCallback onToggleTheme;
 
-  const ProfilePage({
-    super.key,
-    required this.isDark,
-    required this.onToggleTheme,
-  });
+  const ProfilePage({super.key, required this.isDark, required this.onToggleTheme});
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  final box = Hive.box("shoestore_db");
+  final box = Hive.box("folio_db");
   final LocalAuthentication auth = LocalAuthentication();
 
+  // Reading preferences state
+  String _readingGoal = '12';
+  bool _dailyReminder = false;
+  bool _newArrivals = true;
+  String _preferredFormat = 'Paperback';
+
+  // ✅ Local state for biometrics — instant UI feedback
+  late bool _biometricsEnabled;
+
+  @override
+  void initState() {
+    super.initState();
+    // ✅ Initialize from Hive once on load
+    _biometricsEnabled = box.get("biometrics", defaultValue: false);
+  }
+
+  Color get _bg => widget.isDark ? Color(0xFF0D0D0D) : Color(0xFFF5F0E8);
+  Color get _card => widget.isDark ? Color(0xFF1A1410) : Color(0xFFFFFFFF);
+  Color get _text => widget.isDark ? Color(0xFFE8D5B7) : Color(0xFF2C1810);
+  Color get _subtext => widget.isDark ? Color(0xFF8B7355) : Color(0xFF9B7B5A);
+  Color get _border => widget.isDark ? Color(0xFF3A2820) : Color(0xFFE8D5B7);
+  Color get _sectionBg => widget.isDark ? Color(0xFF0D0D0D) : Color(0xFFF5F0E8);
+
   String get username => box.get("username", defaultValue: "Guest");
-  String get email => box.get("email", defaultValue: "guest@reale\$t.ph");
-  String get fullName => box.get("fullName", defaultValue: "Guest User");
-  bool get biometricsEnabled => box.get("biometrics", defaultValue: false);
+  String get email => box.get("email", defaultValue: "guest@ivory&inkph");
+  String get fullName => box.get("fullName", defaultValue: "Reader");
 
+  // ✅ FIXED: async write + setState separately for instant switch response
   void _toggleBiometrics(bool value) async {
-    setState(() {
-      box.put("biometrics", value);
-      print("Biometrics toggled: $value");
-    });
-
-    if (value) {
-      // Show success message when enabled
-      _showAlert('Biometrics Enabled ✓',
-          'You can now use fingerprint or Face ID to login to your account.');
-    } else {
-      // Show disabled message
-      _showAlert('Biometrics Disabled',
-          'Biometric login has been turned off. Use your password to login.');
-    }
+    setState(() => _biometricsEnabled = value); // instant UI update
+    await box.put("biometrics", value);          // persist to Hive
+    _showAlert(
+      value ? 'Biometrics Enabled ✓' : 'Biometrics Disabled',
+      value
+          ? 'You can now use Face ID or fingerprint to sign in.'
+          : 'Biometric sign-in has been disabled.',
+    );
   }
 
   void _showAlert(String title, String content) {
@@ -55,7 +67,7 @@ class _ProfilePageState extends State<ProfilePage> {
           CupertinoDialogAction(
             child: Text('OK'),
             onPressed: () => Navigator.pop(context),
-          ),
+          )
         ],
       ),
     );
@@ -66,7 +78,7 @@ class _ProfilePageState extends State<ProfilePage> {
       context: context,
       builder: (context) => CupertinoAlertDialog(
         title: Text('Sign Out'),
-        content: Text('Are you sure you want to sign out?'),
+        content: Text('Are you sure you want to sign out of IVORY & INK?'),
         actions: [
           CupertinoDialogAction(
             child: Text('Cancel'),
@@ -89,95 +101,225 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Widget tiles(IconData icon, String title, dynamic trailing, Color color, VoidCallback? onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: EdgeInsets.only(bottom: 1),
-        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+  void _showReadingGoalPicker() {
+    final goals = ['6', '12', '18', '24', '36', '52'];
+    int selectedIndex = goals.indexOf(_readingGoal);
+    if (selectedIndex < 0) selectedIndex = 1;
+
+    showCupertinoModalPopup(
+      context: context,
+      builder: (context) => Container(
+        height: 320,
         decoration: BoxDecoration(
-          color: widget.isDark ? Color(0xFF1C1C1E) : CupertinoColors.white,
+          color: _card,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(top: BorderSide(color: _border)),
         ),
-        child: Row(
-          children: [
-            Container(
-              width: 29,
-              height: 29,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Icon(
-                icon,
-                size: 18,
-                color: CupertinoColors.white,
-              ),
-            ),
-            SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                title,
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w400,
-                  color: widget.isDark ? CupertinoColors.white : CupertinoColors.black,
+        child: SafeArea(
+          child: Column(
+            children: [
+              Container(
+                margin: EdgeInsets.only(top: 12, bottom: 8),
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: _border,
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-            ),
-            trailing is Widget ? trailing : SizedBox.shrink(),
-          ],
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Annual Reading Goal',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: _text,
+                      ),
+                    ),
+                    CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      child: Text(
+                        'Done',
+                        style: TextStyle(
+                          color: Color(0xFF8B4513),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: CupertinoPicker(
+                  itemExtent: 44,
+                  scrollController:
+                  FixedExtentScrollController(initialItem: selectedIndex),
+                  onSelectedItemChanged: (i) =>
+                      setState(() => _readingGoal = goals[i]),
+                  children: goals
+                      .map((g) => Center(
+                    child: Text(
+                      '$g books per year',
+                      style: TextStyle(fontSize: 17, color: _text),
+                    ),
+                  ))
+                      .toList(),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget settingsGroup(List<Widget> children) {
-    return Container(
-      decoration: BoxDecoration(
-        color: widget.isDark ? Color(0xFF1C1C1E) : CupertinoColors.white,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: children,
+  void _showFormatPicker() {
+    final formats = ['Hardcover', 'Paperback', 'Audiobook'];
+
+    showCupertinoModalPopup(
+      context: context,
+      builder: (context) => Container(
+        height: 280,
+        decoration: BoxDecoration(
+          color: _card,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(top: BorderSide(color: _border)),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              Container(
+                margin: EdgeInsets.only(top: 12, bottom: 8),
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: _border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Preferred Format',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: _text,
+                      ),
+                    ),
+                    CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      child: Text(
+                        'Done',
+                        style: TextStyle(
+                          color: Color(0xFF8B4513),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  children: formats.map((f) {
+                    final isSelected = _preferredFormat == f;
+                    String emoji = f == 'Hardcover'
+                        ? '📕'
+                        : f == 'Paperback'
+                        ? '📗'
+                        : '🎧';
+                    return GestureDetector(
+                      onTap: () => setState(() => _preferredFormat = f),
+                      child: Container(
+                        margin: EdgeInsets.only(bottom: 10),
+                        padding: EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? Color(0xFF8B4513).withOpacity(0.1)
+                              : _sectionBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected
+                                ? Color(0xFF8B4513)
+                                : _border,
+                            width: isSelected ? 1.5 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Text(emoji, style: TextStyle(fontSize: 22)),
+                            SizedBox(width: 12),
+                            Text(
+                              f,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: isSelected
+                                    ? Color(0xFF8B4513)
+                                    : _text,
+                              ),
+                            ),
+                            Spacer(),
+                            if (isSelected)
+                              Icon(
+                                CupertinoIcons.checkmark_circle_fill,
+                                color: Color(0xFF8B4513),
+                                size: 20,
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 
   String _getAccountAge() {
     final created = box.get("accountCreated");
-    if (created == null) return "New Account";
-
-    final createdDate = DateTime.parse(created);
-    final diff = DateTime.now().difference(createdDate);
-
-    if (diff.inDays > 365) {
+    if (created == null) return "New Member";
+    final diff = DateTime.now().difference(DateTime.parse(created));
+    if (diff.inDays > 365)
       return "Member for ${(diff.inDays / 365).floor()} ${(diff.inDays / 365).floor() == 1 ? 'year' : 'years'}";
-    } else if (diff.inDays > 30) {
+    if (diff.inDays > 30)
       return "Member for ${(diff.inDays / 30).floor()} months";
-    } else if (diff.inDays > 0) {
-      return "Member for ${diff.inDays} days";
-    } else {
-      return "Member since today";
-    }
+    if (diff.inDays > 0) return "Member for ${diff.inDays} days";
+    return "Member since today";
   }
 
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: widget.isDark ? Color(0xFF000000) : CupertinoColors.white,
+      backgroundColor: _sectionBg,
       child: SafeArea(
         child: ListView(
-          padding: EdgeInsets.all(16),
+          padding: EdgeInsets.all(20),
           children: [
             SizedBox(height: 10),
 
-            // Profile Header
+            // Profile card
             Container(
-              padding: EdgeInsets.all(20),
+              padding: EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: widget.isDark ? Color(0xFF1C1C1E) : CupertinoColors.white,
-                borderRadius: BorderRadius.circular(10),
+                color: _card,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: _border),
               ),
               child: Column(
                 children: [
@@ -186,9 +328,9 @@ class _ProfilePageState extends State<ProfilePage> {
                     height: 80,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        colors: widget.isDark
-                            ? [CupertinoColors.white, Color(0xFFDDDDDD)]
-                            : [CupertinoColors.black, Color(0xFF333333)],
+                        colors: [Color(0xFF2C1810), Color(0xFF8B4513)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(40),
                     ),
@@ -196,51 +338,42 @@ class _ProfilePageState extends State<ProfilePage> {
                       child: Text(
                         fullName.isNotEmpty ? fullName[0].toUpperCase() : '?',
                         style: TextStyle(
-                          fontSize: 36,
+                          fontSize: 34,
                           fontWeight: FontWeight.w900,
-                          color: widget.isDark ? CupertinoColors.black : CupertinoColors.white,
+                          color: Color(0xFFFFFFFF),
                         ),
                       ),
                     ),
                   ),
-                  SizedBox(height: 16),
+                  SizedBox(height: 14),
                   Text(
                     fullName,
                     style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: widget.isDark ? CupertinoColors.white : CupertinoColors.black,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: _text,
                     ),
                   ),
-                  SizedBox(height: 4),
-                  Text(
-                    '@$username',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: CupertinoColors.systemGrey,
-                    ),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    email,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: CupertinoColors.systemGrey,
-                    ),
-                  ),
+                  SizedBox(height: 3),
+                  Text('@$username',
+                      style: TextStyle(fontSize: 13, color: _subtext)),
+                  SizedBox(height: 2),
+                  Text(email,
+                      style: TextStyle(fontSize: 13, color: _subtext)),
                   SizedBox(height: 12),
                   Container(
-                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding:
+                    EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     decoration: BoxDecoration(
-                      color: Color(0xFF34C759).withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(12),
+                      color: Color(0xFF8B4513).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
                       _getAccountAge(),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF34C759),
+                        color: Color(0xFF8B4513),
                       ),
                     ),
                   ),
@@ -248,250 +381,353 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ),
 
-            SizedBox(height: 30),
+            SizedBox(height: 20),
 
-            // Appearance Section
-            Text(
-              'APPEARANCE',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w400,
-                color: CupertinoColors.systemGrey,
+            // Stats banner
+            Container(
+              padding: EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFF2C1810), Color(0xFF8B4513)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _buildStat('📚', 'Books\nOrdered', () {
+                    final history = box.get("orderHistory");
+                    if (history == null) return '0';
+                    int total = 0;
+                    for (final order in (history as List)) {
+                      final items =
+                          (order as Map)['items'] as List? ?? [];
+                      for (final item in items) {
+                        total +=
+                            (item['quantity'] as num? ?? 1).toInt();
+                      }
+                    }
+                    return '$total';
+                  }()),
+                  _buildStat('⭐', 'Wishlist', '0'),
+                  Container(
+                    width: 1,
+                    height: 40,
+                    color: Color(0xFFFFFFFF).withOpacity(0.2),
+                  ),
+                  _buildStat('🎯', 'Annual\nGoal', _readingGoal),
+                ],
               ),
             ),
-            SizedBox(height: 8),
 
-            settingsGroup([
-              tiles(
+            SizedBox(height: 28),
+
+            _buildSectionTitle('APPEARANCE'),
+            SizedBox(height: 8),
+            _buildGroup([
+              _buildTile(
                 CupertinoIcons.moon_fill,
                 'Dark Mode',
-                CupertinoSwitch(
-                  value: widget.isDark,
-                  onChanged: (value) => widget.onToggleTheme(),
-                  activeColor: Color(0xFF34C759),
-                ),
                 Color(0xFF5E5CE6),
-                null,
+                trailing: CupertinoSwitch(
+                  value: widget.isDark,
+                  onChanged: (_) => widget.onToggleTheme(),
+                  activeColor: Color(0xFF8B4513),
+                ),
               ),
             ]),
 
-            SizedBox(height: 30),
+            SizedBox(height: 24),
 
-            // Security Section
-            Text(
-              'SECURITY',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w400,
-                color: CupertinoColors.systemGrey,
-              ),
-            ),
+            _buildSectionTitle('SECURITY'),
             SizedBox(height: 8),
-
-            settingsGroup([
-              tiles(
+            _buildGroup([
+              _buildTile(
                 CupertinoIcons.lock_shield_fill,
                 'Biometric Login',
-                CupertinoSwitch(
-                  value: biometricsEnabled,
-                  onChanged: _toggleBiometrics,
-                  activeColor: Color(0xFF34C759),
-                ),
                 Color(0xFF5856D6),
-                null,
+                trailing: CupertinoSwitch(
+                  // ✅ FIXED: uses local state, not a Hive getter
+                  value: _biometricsEnabled,
+                  onChanged: _toggleBiometrics,
+                  activeColor: Color(0xFF8B4513),
+                ),
               ),
             ]),
 
-            SizedBox(height: 30),
+            SizedBox(height: 24),
 
-            // General Section
-            Text(
-              'GENERAL',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w400,
-                color: CupertinoColors.systemGrey,
-              ),
-            ),
+            _buildSectionTitle('READING PREFERENCES'),
             SizedBox(height: 8),
-
-            settingsGroup([
-              tiles(
-                CupertinoIcons.info_circle_fill,
-                'About',
-                Icon(
-                  CupertinoIcons.chevron_forward,
-                  color: CupertinoColors.systemGrey3,
-                  size: 20,
+            _buildGroup([
+              _buildTapTile(
+                CupertinoIcons.scope,
+                'Annual Reading Goal',
+                Color(0xFF8B4513),
+                _showReadingGoalPicker,
+                trailingLabel: '$_readingGoal books',
+              ),
+              _buildDivider(),
+              _buildTapTile(
+                CupertinoIcons.book_fill,
+                'Preferred Format',
+                Color(0xFF2E7D32),
+                _showFormatPicker,
+                trailingLabel: _preferredFormat,
+              ),
+              _buildDivider(),
+              _buildTile(
+                CupertinoIcons.bell_fill,
+                'Daily Reading Reminder',
+                Color(0xFFFF9500),
+                trailing: CupertinoSwitch(
+                  value: _dailyReminder,
+                  onChanged: (val) {
+                    setState(() => _dailyReminder = val);
+                    if (val)
+                      _showAlert('Reminder Set 📚',
+                          'We\'ll remind you to read every day at 8:00 PM.');
+                  },
+                  activeColor: Color(0xFF8B4513),
                 ),
+              ),
+              _buildDivider(),
+              _buildTile(
+                CupertinoIcons.sparkles,
+                'New Arrivals Alerts',
+                Color(0xFF007AFF),
+                trailing: CupertinoSwitch(
+                  value: _newArrivals,
+                  onChanged: (val) => setState(() => _newArrivals = val),
+                  activeColor: Color(0xFF8B4513),
+                ),
+              ),
+            ]),
+
+            SizedBox(height: 24),
+
+            _buildSectionTitle('STORE'),
+            SizedBox(height: 8),
+            _buildGroup([
+              _buildTapTile(
+                CupertinoIcons.info_circle_fill,
+                'About BOOK IVORY & INK',
                 Color(0xFF007AFF),
                     () {
                   Navigator.push(
                     context,
                     CupertinoPageRoute(
-                      builder: (context) => AboutPage(isDark: widget.isDark),
+                      builder: (context) =>
+                          AboutPage(isDark: widget.isDark),
                     ),
                   );
                 },
               ),
-              tiles(
-                CupertinoIcons.bell_fill,
-                'Notifications',
-                Icon(
-                  CupertinoIcons.chevron_forward,
-                  color: CupertinoColors.systemGrey3,
-                  size: 20,
-                ),
-                Color(0xFFFF9500),
-                    () {
-                  showCupertinoDialog(
-                    context: context,
-                    builder: (context) => CupertinoAlertDialog(
-                      title: Text('Notifications'),
-                      content: Text('Get notified about order updates, new arrivals, and exclusive deals!'),
-                      actions: [
-                        CupertinoDialogAction(
-                          child: Text('OK'),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              tiles(
+              _buildDivider(),
+              _buildTapTile(
                 CupertinoIcons.location_fill,
-                'Shipping Address',
-                Icon(
-                  CupertinoIcons.chevron_forward,
-                  color: CupertinoColors.systemGrey3,
-                  size: 20,
-                ),
+                'Delivery Address',
                 Color(0xFF34C759),
                     () {
-                  showCupertinoDialog(
-                    context: context,
-                    builder: (context) => CupertinoAlertDialog(
-                      title: Text('Shipping Address'),
-                      content: Text('San Nicolas, Sta Ana, PH\n+63 961 605 7988'),
-                      actions: [
-                        CupertinoDialogAction(
-                          child: Text('OK'),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ],
-                    ),
-                  );
+                  _showAlert('Delivery Address',
+                      'BGC, Taguig City, Metro Manila, PH\n+63 917 123 4567');
                 },
               ),
-              tiles(
+              _buildDivider(),
+              _buildTapTile(
                 CupertinoIcons.creditcard_fill,
                 'Payment Methods',
-                Icon(
-                  CupertinoIcons.chevron_forward,
-                  color: CupertinoColors.systemGrey3,
-                  size: 20,
-                ),
                 Color(0xFF32ADE6),
                     () {
-                  showCupertinoDialog(
-                    context: context,
-                    builder: (context) => CupertinoAlertDialog(
-                      title: Text('Payment Methods'),
-                      content: Text('Secure payment via Xendit\n\nSupported: Credit Card, Debit Card, GCash, PayMaya'),
-                      actions: [
-                        CupertinoDialogAction(
-                          child: Text('OK'),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ],
-                    ),
-                  );
+                  _showAlert('Payment Methods',
+                      'Secure payments via Xendit\n\nAccepted: Credit Card, GCash, PayMaya, Bank Transfer');
                 },
               ),
             ]),
 
-            SizedBox(height: 30),
+            SizedBox(height: 24),
 
-            // Support Section
-            Text(
-              'SUPPORT',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w400,
-                color: CupertinoColors.systemGrey,
-              ),
-            ),
+            _buildSectionTitle('SUPPORT'),
             SizedBox(height: 8),
-
-            settingsGroup([
-              tiles(
+            _buildGroup([
+              _buildTapTile(
                 CupertinoIcons.chat_bubble_fill,
                 'Help & Support',
-                Icon(
-                  CupertinoIcons.chevron_forward,
-                  color: CupertinoColors.systemGrey3,
-                  size: 20,
-                ),
                 Color(0xFF32ADE6),
                     () {
-                  showCupertinoDialog(
-                    context: context,
-                    builder: (context) => CupertinoAlertDialog(
-                      title: Text('Help & Support'),
-                      content: Text('Contact us at:\nsupport@realest.ph\n+63 961 605 7988'),
-                      actions: [
-                        CupertinoDialogAction(
-                          child: Text('OK'),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ],
-                    ),
-                  );
+                  _showAlert('Help & Support',
+                      'hello@ivory&ink.ph\n+63 917 123 4567\n\nMonday–Saturday, 9AM–6PM');
+                },
+              ),
+              _buildDivider(),
+              _buildTapTile(
+                CupertinoIcons.star_fill,
+                'Rate IVORY & INK',
+                Color(0xFFFFAA00),
+                    () {
+                  _showAlert('Thank You!',
+                      'Your feedback helps us serve readers better. Leave us a review on the App Store!');
                 },
               ),
             ]),
 
-            SizedBox(height: 30),
+            SizedBox(height: 24),
 
-            // Account Actions
-            Text(
-              'ACCOUNT',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w400,
-                color: CupertinoColors.systemGrey,
-              ),
-            ),
+            _buildSectionTitle('ACCOUNT'),
             SizedBox(height: 8),
-
-            settingsGroup([
-              tiles(
+            _buildGroup([
+              _buildTapTile(
                 CupertinoIcons.square_arrow_right,
                 'Sign Out',
-                Icon(
-                  CupertinoIcons.chevron_forward,
-                  color: CupertinoColors.systemGrey3,
-                  size: 20,
-                ),
                 Color(0xFFFF3B30),
                 _logout,
               ),
             ]),
 
-            SizedBox(height: 30),
+            SizedBox(height: 28),
 
             Center(
-              child: Text(
-                'REALE\$T v2.0',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: CupertinoColors.systemGrey2,
-                  letterSpacing: 1,
-                ),
+              child: Column(
+                children: [
+                  Text(
+                    '📚 IVORY & INK',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: _subtext,
+                      letterSpacing: 2,
+                    ),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'v1.0.0 · Made for Readers',
+                    style: TextStyle(fontSize: 11, color: _border),
+                  ),
+                ],
               ),
             ),
+
             SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStat(String emoji, String label, String value) {
+    return Column(
+      children: [
+        Text(emoji, style: TextStyle(fontSize: 20)),
+        SizedBox(height: 4),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w900,
+            color: Color(0xFFFFFFFF),
+          ),
+        ),
+        SizedBox(height: 2),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 10,
+            color: Color(0xFFFFFFFF).withOpacity(0.6),
+            height: 1.2,
+          ),
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSectionTitle(String title) {
+    return Text(
+      title,
+      style: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 1.5,
+        color: _subtext,
+      ),
+    );
+  }
+
+  Widget _buildGroup(List<Widget> children) {
+    return Container(
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _border),
+      ),
+      child: Column(children: children),
+    );
+  }
+
+  Widget _buildDivider() =>
+      Container(margin: EdgeInsets.only(left: 56), height: 1, color: _border);
+
+  Widget _buildTile(IconData icon, String title, Color color,
+      {required Widget trailing}) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, size: 16, color: Color(0xFFFFFFFF)),
+          ),
+          SizedBox(width: 14),
+          Expanded(
+            child: Text(title, style: TextStyle(fontSize: 15, color: _text)),
+          ),
+          trailing,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTapTile(
+      IconData icon,
+      String title,
+      Color color,
+      VoidCallback onTap, {
+        String? trailingLabel,
+      }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        color: Color(0x00000000),
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(icon, size: 16, color: Color(0xFFFFFFFF)),
+            ),
+            SizedBox(width: 14),
+            Expanded(
+              child:
+              Text(title, style: TextStyle(fontSize: 15, color: _text)),
+            ),
+            if (trailingLabel != null) ...[
+              Text(trailingLabel,
+                  style: TextStyle(fontSize: 13, color: _subtext)),
+              SizedBox(width: 4),
+            ],
+            Icon(CupertinoIcons.chevron_forward, color: _border, size: 16),
           ],
         ),
       ),

@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+
 import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -13,24 +14,17 @@ import 'profile_page.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Lock orientation to portrait only
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
 
   await Hive.initFlutter();
-  final box = await Hive.openBox("shoestore_db");
+  final box = await Hive.openBox("folio_db");
 
-  // Initialize default values if first time
-  if (box.get("isDark") == null) {
-    box.put("isDark", true);
-  }
-  if (box.get("biometrics") == null) {
-    box.put("biometrics", false);
-  }
+  if (box.get("isDark") == null) box.put("isDark", false);
+  if (box.get("biometrics") == null) box.put("biometrics", false);
 
-  print("Logged in user: ${box.get("username")}");
   runApp(MyApp());
 }
 
@@ -42,25 +36,23 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
-  final box = Hive.box("shoestore_db");
+  final box = Hive.box("folio_db");
 
   @override
   Widget build(BuildContext context) {
-    // Check if user is logged in
     bool isLoggedIn = box.get("username") != null;
 
     return CupertinoApp(
       debugShowCheckedModeBanner: false,
-      theme: CupertinoThemeData(
-        brightness: Brightness.dark,
-        primaryColor: CupertinoColors.systemGrey,
-      ),
+      theme: CupertinoThemeData(brightness: Brightness.light),
       home: isLoggedIn ? LoginPage() : SignupPage(),
     );
   }
 }
 
+// ─────────────────────────────────────────────
 // Login Page
+// ─────────────────────────────────────────────
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
@@ -70,68 +62,60 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   final LocalAuthentication auth = LocalAuthentication();
-  final box = Hive.box("shoestore_db");
+  final box = Hive.box("folio_db");
 
   final TextEditingController _username = TextEditingController();
   final TextEditingController _password = TextEditingController();
 
   String errorMsg = "";
   bool hidePassword = true;
-  bool isDark = true;
+  bool isDark = false;
 
   @override
   void initState() {
     super.initState();
-    isDark = box.get("isDark", defaultValue: true);
+    isDark = box.get("isDark", defaultValue: false);
   }
+
+  Color get _bg => isDark ? Color(0xFF0D0D0D) : Color(0xFFF5F0E8);
+  Color get _card => isDark ? Color(0xFF1A1410) : Color(0xFFFFFFFF);
+  Color get _text => isDark ? Color(0xFFE8D5B7) : Color(0xFF2C1810);
+  Color get _subtext => isDark ? Color(0xFF8B7355) : Color(0xFF9B7B5A);
+  Color get _border => isDark ? Color(0xFF3A2820) : Color(0xFFE8D5B7);
 
   Future<void> _authenticateWithBiometrics() async {
     try {
-      final bool canAuthenticate = await auth.canCheckBiometrics ||
-          await auth.isDeviceSupported();
-
+      final bool canAuthenticate =
+          await auth.canCheckBiometrics || await auth.isDeviceSupported();
       if (!canAuthenticate) {
-        setState(() {
-          errorMsg = "Biometrics not available on this device";
-        });
+        setState(() => errorMsg = "Biometrics not available on this device");
         return;
       }
-
       final bool didAuthenticate = await auth.authenticate(
-        localizedReason: 'Please authenticate to login',
-        biometricOnly: true,
+        localizedReason: 'Please authenticate to sign in to IVORY & INK',
       );
-
       if (didAuthenticate) {
         _username.text = box.get("username");
         _password.text = box.get("password");
         _login();
       } else {
-        setState(() {
-          errorMsg = "Authentication failed";
-        });
+        setState(() => errorMsg = "Authentication failed");
       }
     } catch (e) {
-      setState(() {
-        errorMsg = "Biometric error: ${e.toString()}";
-      });
+      setState(() => errorMsg = "Biometric error: ${e.toString()}");
     }
   }
 
   void _login() {
     if (_username.text.trim() == box.get("username") &&
         _password.text.trim() == box.get("password")) {
-      setState(() {
-        errorMsg = "";
-      });
+      setState(() => errorMsg = "");
       Navigator.pushReplacement(
         context,
         CupertinoPageRoute(builder: (context) => MainApp()),
       );
     } else {
-      setState(() {
-        errorMsg = "Invalid username or password";
-      });
+      setState(() => errorMsg = "Invalid username or password");
     }
   }
 
@@ -141,18 +125,16 @@ class _LoginPageState extends State<LoginPage> {
       builder: (context) => CupertinoAlertDialog(
         title: Text("Reset All Data"),
         content: Text(
-            "Are you sure you want to delete all registered local data?"),
+            "This will permanently delete all your IVORY & INK account data."),
         actions: [
           CupertinoDialogAction(
-            child: Text('Close'),
-            onPressed: () => Navigator.pop(context),
-          ),
+              child: Text('Cancel'),
+              onPressed: () => Navigator.pop(context)),
           CupertinoDialogAction(
             isDestructiveAction: true,
-            child: Text('Yes'),
+            child: Text('Reset'),
             onPressed: () {
               Navigator.pop(context);
-              // Delete all data
               box.delete("username");
               box.delete("password");
               box.delete("email");
@@ -161,9 +143,7 @@ class _LoginPageState extends State<LoginPage> {
               box.delete("cartItems");
               box.delete("orderHistory");
               box.delete("accountCreated");
-              box.put("isDark", true);
-
-              // Trigger rebuild to show signup button
+              box.put("isDark", false);
               setState(() {});
             },
           ),
@@ -175,105 +155,113 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: isDark ? Color(0xFF000000) : CupertinoColors.white,
+      backgroundColor: _bg,
       child: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.all(24),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(28),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Logo
-              Center(
-                child: ShaderMask(
-                  shaderCallback: (bounds) => LinearGradient(
-                    colors: isDark
-                        ? [CupertinoColors.white, Color(0xFFAAAAAA)]
-                        : [CupertinoColors.black, Color(0xFF555555)],
-                  ).createShader(bounds),
-                  child: Text(
-                    'REALE\$T',
-                    style: TextStyle(
-                      fontSize: 48,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 3,
-                      color: CupertinoColors.white,
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(height: 8),
-              Center(
-                child: Text(
-                  'Premium Footwear Collection',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: CupertinoColors.systemGrey,
-                  ),
-                ),
-              ),
-              SizedBox(height: 60),
-              Text(
-                'Login',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w700,
-                  color: isDark ? CupertinoColors.white : CupertinoColors.black,
-                ),
-              ),
-              SizedBox(height: 24),
+              SizedBox(height: 40),
 
-              // Username
-              CupertinoTextField(
-                controller: _username,
-                placeholder: "Username",
-                prefix: Padding(
-                  padding: EdgeInsets.only(left: 12),
-                  child: Icon(CupertinoIcons.person, size: 20),
+              // Logo section
+              Center(
+                child: Column(
+                  children: [
+                    Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Color(0xFF2C1810), Color(0xFF8B4513)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(22),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Color(0xFF8B4513).withOpacity(0.35),
+                            blurRadius: 20,
+                            offset: Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                          child: Text('📚', style: TextStyle(fontSize: 38))),
+                    ),
+                    SizedBox(height: 16),
+                    Text(
+                      'IVORY & INK',
+                      style: TextStyle(
+                        fontSize: 42,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 8,
+                        color: _text,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Your premium literary collection',
+                      style: TextStyle(fontSize: 13, color: _subtext),
+                    ),
+                  ],
                 ),
-                padding: EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: isDark ? Color(0xFF1C1C1E) : CupertinoColors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: isDark ? null : Border.all(color: CupertinoColors.systemGrey4, width: 1),
-                ),
+              ),
+
+              SizedBox(height: 56),
+
+              Text(
+                'Welcome back',
                 style: TextStyle(
-                  color: isDark ? CupertinoColors.white : CupertinoColors.black,
-                ),
+                    fontSize: 28, fontWeight: FontWeight.w800, color: _text),
+              ),
+              SizedBox(height: 4),
+              Text(
+                'Sign in to continue your reading journey',
+                style: TextStyle(fontSize: 13, color: _subtext),
+              ),
+              SizedBox(height: 28),
+
+              // Username field
+              _buildTextField(
+                controller: _username,
+                placeholder: 'Username',
+                icon: CupertinoIcons.person,
               ),
               SizedBox(height: 12),
 
-              // Password
+              // Password field
               CupertinoTextField(
                 controller: _password,
                 placeholder: "Password",
                 obscureText: hidePassword,
                 prefix: Padding(
-                  padding: EdgeInsets.only(left: 12),
-                  child: Icon(CupertinoIcons.lock, size: 20),
+                  padding: EdgeInsets.only(left: 14),
+                  child:
+                  Icon(CupertinoIcons.lock, size: 18, color: _subtext),
                 ),
                 suffix: CupertinoButton(
-                  padding: EdgeInsets.only(right: 8),
+                  padding: EdgeInsets.only(right: 10),
                   child: Icon(
-                    hidePassword ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
-                    size: 20,
+                    hidePassword
+                        ? CupertinoIcons.eye
+                        : CupertinoIcons.eye_slash,
+                    size: 18,
+                    color: _subtext,
                   ),
-                  onPressed: () {
-                    setState(() {
-                      hidePassword = !hidePassword;
-                    });
-                  },
+                  onPressed: () =>
+                      setState(() => hidePassword = !hidePassword),
                 ),
                 padding: EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: isDark ? Color(0xFF1C1C1E) : CupertinoColors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: isDark ? null : Border.all(color: CupertinoColors.systemGrey4, width: 1),
+                  color: _card,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _border),
                 ),
-                style: TextStyle(
-                  color: isDark ? CupertinoColors.white : CupertinoColors.black,
-                ),
+                style: TextStyle(color: _text, fontSize: 15),
+                placeholderStyle: TextStyle(color: _subtext, fontSize: 15),
               ),
+
               SizedBox(height: 24),
 
               // Sign In Button
@@ -285,81 +273,109 @@ class _LoginPageState extends State<LoginPage> {
                   height: 56,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: isDark
-                          ? [CupertinoColors.white, Color(0xFFDDDDDD)]
-                          : [CupertinoColors.black, Color(0xFF333333)],
+                      colors: [Color(0xFF8B4513), Color(0xFFD2691E)],
                     ),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0xFF8B4513).withOpacity(0.4),
+                        blurRadius: 14,
+                        offset: Offset(0, 5),
+                      ),
+                    ],
                   ),
                   child: Center(
                     child: Text(
                       'SIGN IN',
                       style: TextStyle(
-                        color: isDark
-                            ? CupertinoColors.black
-                            : CupertinoColors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1,
+                        color: Color(0xFFFFFFFF),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 2,
                       ),
                     ),
                   ),
                 ),
               ),
 
-              // Biometric Login - Show only if enabled
-              if (box.get("biometrics", defaultValue: false))
+              if (box.get("biometrics", defaultValue: false)) ...[
+                SizedBox(height: 16),
                 Center(
                   child: CupertinoButton(
-                    child: Column(
-                      children: [
-                        Icon(CupertinoIcons.lock_shield_fill, size: 40),
-                        SizedBox(height: 4),
-                        Text('Login with Biometrics',
-                            style: TextStyle(fontSize: 12)),
-                      ],
-                    ),
                     onPressed: _authenticateWithBiometrics,
-                  ),
-                ),
-
-              // Error Message
-              if (errorMsg.isNotEmpty)
-                Center(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: Text(
-                      errorMsg,
-                      style: TextStyle(
-                        color: Color(0xFFFF3B30),
-                        fontSize: 14,
+                    child: Container(
+                      padding:
+                      EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: _card,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: _border),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(CupertinoIcons.lock_shield_fill,
+                              size: 18, color: Color(0xFF8B4513)),
+                          SizedBox(width: 8),
+                          Text(
+                            'Sign in with Biometrics',
+                            style: TextStyle(
+                                fontSize: 13,
+                                color: _text,
+                                fontWeight: FontWeight.w600),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
+              ],
 
-              Spacer(),
+              if (errorMsg.isNotEmpty) ...[
+                SizedBox(height: 14),
+                Center(
+                  child: Container(
+                    padding:
+                    EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Color(0xFFFF3B30).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      errorMsg,
+                      style:
+                      TextStyle(color: Color(0xFFFF3B30), fontSize: 13),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ],
 
-              // Bottom Actions
+              SizedBox(height: 40),
+
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   CupertinoButton(
                     padding: EdgeInsets.zero,
-                    child: Text('Reset Data'),
+                    child: Text('Reset Data',
+                        style: TextStyle(color: _subtext, fontSize: 13)),
                     onPressed: _resetData,
                   ),
-                  // Only show Sign Up button if no user is registered
                   if (box.get("username") == null)
                     CupertinoButton(
                       padding: EdgeInsets.zero,
-                      child: Text('Sign Up'),
-                      onPressed: () {
-                        Navigator.push(
+                      child: Text(
+                        'Create Account →',
+                        style: TextStyle(
+                            color: Color(0xFF8B4513),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700),
+                      ),
+                      onPressed: () => Navigator.push(
                           context,
-                          CupertinoPageRoute(builder: (context) => SignupPage()),
-                        );
-                      },
+                          CupertinoPageRoute(
+                              builder: (context) => SignupPage())),
                     ),
                 ],
               ),
@@ -369,9 +385,229 @@ class _LoginPageState extends State<LoginPage> {
       ),
     );
   }
+
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String placeholder,
+    required IconData icon,
+    bool obscure = false,
+  }) {
+    return CupertinoTextField(
+      controller: controller,
+      placeholder: placeholder,
+      obscureText: obscure,
+      prefix: Padding(
+        padding: EdgeInsets.only(left: 14),
+        child: Icon(icon, size: 18, color: _subtext),
+      ),
+      padding: EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _border),
+      ),
+      style: TextStyle(color: _text, fontSize: 15),
+      placeholderStyle: TextStyle(color: _subtext, fontSize: 15),
+    );
+  }
 }
 
-// Main App with Tab Navigation
+// ─────────────────────────────────────────────
+// Custom Tab Bar — Option A (Pill Indicator)
+// ─────────────────────────────────────────────
+class _CustomTabBar extends StatelessWidget {
+  final int currentIndex;
+  final ValueChanged<int> onTap;
+  final int cartCount;
+  final bool hasOrders;
+  final bool isDark;
+
+  const _CustomTabBar({
+    required this.currentIndex,
+    required this.onTap,
+    required this.cartCount,
+    required this.hasOrders,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1A1410) : const Color(0xFFFFFFFF),
+        border: Border(
+          top: BorderSide(
+            color: isDark
+                ? const Color(0xFF3A2820)
+                : const Color(0xFFE8D5B7),
+            width: 0.5,
+          ),
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _TabItem(
+              icon: CupertinoIcons.book,
+              activeIcon: CupertinoIcons.book_fill,
+              label: 'Browse',
+              isActive: currentIndex == 0,
+              isDark: isDark,
+              onTap: () => onTap(0),
+            ),
+            _TabItem(
+              icon: CupertinoIcons.cart,
+              activeIcon: CupertinoIcons.cart_fill,
+              label: 'Cart',
+              isActive: currentIndex == 1,
+              isDark: isDark,
+              badge: cartCount > 0 ? '$cartCount' : null,
+              onTap: () => onTap(1),
+            ),
+            _TabItem(
+              icon: CupertinoIcons.cube_box,
+              activeIcon: CupertinoIcons.cube_box_fill,
+              label: 'Orders',
+              isActive: currentIndex == 2,
+              isDark: isDark,
+              showDot: hasOrders,
+              onTap: () => onTap(2),
+            ),
+            _TabItem(
+              icon: CupertinoIcons.person_circle,
+              activeIcon: CupertinoIcons.person_circle_fill,
+              label: 'Profile',
+              isActive: currentIndex == 3,
+              isDark: isDark,
+              onTap: () => onTap(3),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TabItem extends StatelessWidget {
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  final bool isActive;
+  final bool isDark;
+  final String? badge;
+  final bool showDot;
+  final VoidCallback onTap;
+
+  const _TabItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    required this.isActive,
+    required this.isDark,
+    required this.onTap,
+    this.badge,
+    this.showDot = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final activeColor =
+    isDark ? const Color(0xFFE8D5B7) : const Color(0xFF8B4513);
+    final inactiveColor =
+    isDark ? const Color(0xFF4A3728) : const Color(0xFFB8967A);
+    final pillColor =
+    isDark ? const Color(0xFF3A2820) : const Color(0xFFF5EEE6);
+
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: SizedBox(
+        width: 72,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeInOut,
+              width: 44,
+              height: 36,
+              decoration: BoxDecoration(
+                color: isActive ? pillColor : const Color(0x00000000),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(
+                    isActive ? activeIcon : icon,
+                    size: 20,
+                    color: isActive ? activeColor : inactiveColor,
+                  ),
+                  // Cart badge
+                  if (badge != null)
+                    Positioned(
+                      top: 2,
+                      right: 2,
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF8B4513),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        constraints: const BoxConstraints(
+                            minWidth: 16, minHeight: 16),
+                        child: Text(
+                          badge!,
+                          style: const TextStyle(
+                            color: Color(0xFFFFFFFF),
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  // Orders dot
+                  if (showDot && badge == null)
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF34C759),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 200),
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight:
+                isActive ? FontWeight.w600 : FontWeight.w400,
+                color: isActive ? activeColor : inactiveColor,
+              ),
+              child: Text(label),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+// Main App with Custom Tab Navigation
+// ─────────────────────────────────────────────
 class MainApp extends StatefulWidget {
   const MainApp({super.key});
 
@@ -380,8 +616,9 @@ class MainApp extends StatefulWidget {
 }
 
 class _MainAppState extends State<MainApp> {
-  final box = Hive.box("shoestore_db");
-  bool isDark = true;
+  final box = Hive.box("folio_db");
+  bool isDark = false;
+  int _currentIndex = 0;
   List<Map<String, dynamic>> cartItems = [];
   List<Map<String, dynamic>> orderHistory = [];
 
@@ -393,9 +630,8 @@ class _MainAppState extends State<MainApp> {
 
   void _loadData() {
     setState(() {
-      isDark = box.get("isDark", defaultValue: true);
+      isDark = box.get("isDark", defaultValue: false);
 
-      // Load cart items with proper type casting
       final savedCart = box.get("cartItems");
       if (savedCart != null) {
         cartItems = (savedCart as List)
@@ -403,7 +639,6 @@ class _MainAppState extends State<MainApp> {
             .toList();
       }
 
-      // Load order history with proper type casting
       final savedOrders = box.get("orderHistory");
       if (savedOrders != null) {
         orderHistory = (savedOrders as List)
@@ -413,25 +648,19 @@ class _MainAppState extends State<MainApp> {
     });
   }
 
-  void _saveCart() {
-    box.put("cartItems", cartItems);
-  }
+  void _saveCart() => box.put("cartItems", cartItems);
+  void _saveOrders() => box.put("orderHistory", orderHistory);
 
-  void _saveOrders() {
-    box.put("orderHistory", orderHistory);
-  }
-
-  void addToCart(Map<String, dynamic> shoe) {
+  void addToCart(Map<String, dynamic> book) {
     setState(() {
       int existingIndex = cartItems.indexWhere((item) =>
-      item['name'] == shoe['name'] &&
-          item['selectedSize'] == shoe['selectedSize'] &&
-          item['selectedColor'] == shoe['selectedColor']);
+      item['name'] == book['name'] &&
+          item['selectedFormat'] == book['selectedFormat']);
 
       if (existingIndex != -1) {
         cartItems[existingIndex]['quantity']++;
       } else {
-        cartItems.add({...shoe, 'quantity': 1});
+        cartItems.add({...book, 'quantity': 1});
       }
       _saveCart();
     });
@@ -465,8 +694,10 @@ class _MainAppState extends State<MainApp> {
   void addToOrderHistory(List<Map<String, dynamic>> items, int total) {
     setState(() {
       orderHistory.insert(0, {
-        'orderId': 'ORD${DateTime.now().millisecondsSinceEpoch}',
-        'items': items.map((item) => Map<String, dynamic>.from(item)).toList(),
+        'orderId': 'FLO${DateTime.now().millisecondsSinceEpoch}',
+        'items': items
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList(),
         'total': total,
         'date': DateTime.now().toIso8601String(),
         'status': 'Processing',
@@ -474,7 +705,7 @@ class _MainAppState extends State<MainApp> {
         'TRK${DateTime.now().millisecondsSinceEpoch.toString().substring(5)}',
         'estimatedDelivery':
         DateTime.now().add(Duration(days: 3)).toIso8601String(),
-        'shippingAddress': 'San Nicolas, Santa Ana, PH',
+        'shippingAddress': 'BGC, Taguig City, Metro Manila, PH',
       });
       _saveOrders();
     });
@@ -487,115 +718,57 @@ class _MainAppState extends State<MainApp> {
     });
   }
 
+  Widget _buildPage(int index) {
+    switch (index) {
+      case 0:
+        return Homepage(onAddToCart: addToCart, isDark: isDark);
+      case 1:
+        return CartPage(
+          cartItems: cartItems,
+          onRemoveItem: removeFromCart,
+          onUpdateQuantity: updateQuantity,
+          onClearCart: clearCart,
+          onOrderPlaced: addToOrderHistory,
+          isDark: isDark,
+        );
+      case 2:
+        return OrdersPage(
+          orders: orderHistory
+              .map((order) => {
+            ...order,
+            'date': DateTime.parse(order['date']),
+            'estimatedDelivery':
+            DateTime.parse(order['estimatedDelivery']),
+          })
+              .toList(),
+          isDark: isDark,
+        );
+      case 3:
+        return ProfilePage(isDark: isDark, onToggleTheme: toggleTheme);
+      default:
+        return Container();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return CupertinoTabScaffold(
-      tabBar: CupertinoTabBar(
-        backgroundColor: isDark ? Color(0xFF1C1C1E) : CupertinoColors.white,
-        activeColor: isDark ? CupertinoColors.white : CupertinoColors.black,
-        items: [
-          BottomNavigationBarItem(
-            icon: Icon(CupertinoIcons.home),
-            label: "Home",
+    return CupertinoPageScaffold(
+      backgroundColor:
+      isDark ? const Color(0xFF0D0D0D) : const Color(0xFFF5F0E8),
+      child: Column(
+        children: [
+          Expanded(
+            child: _buildPage(_currentIndex),
           ),
-          BottomNavigationBarItem(
-            icon: Stack(
-              children: [
-                Icon(CupertinoIcons.cart),
-                if (cartItems.isNotEmpty)
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: Container(
-                      padding: EdgeInsets.all(2),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Color(0xFFFF3B30), Color(0xFFFF6B6B)],
-                        ),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      constraints: BoxConstraints(
-                        minWidth: 16,
-                        minHeight: 16,
-                      ),
-                      child: Text(
-                        '${cartItems.length}',
-                        style: TextStyle(
-                          color: CupertinoColors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            label: "Cart",
-          ),
-          BottomNavigationBarItem(
-            icon: Stack(
-              children: [
-                Icon(CupertinoIcons.cube_box),
-                if (orderHistory.isNotEmpty)
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: Color(0xFF34C759),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            label: "Orders",
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(CupertinoIcons.person_circle),
-            label: "Profile",
+          _CustomTabBar(
+            currentIndex: _currentIndex,
+            onTap: (i) => setState(() => _currentIndex = i),
+            cartCount: cartItems.length,
+            hasOrders: orderHistory.isNotEmpty,
+            isDark: isDark,
           ),
         ],
       ),
-      tabBuilder: (context, index) {
-        switch (index) {
-          case 0:
-            return Homepage(
-              onAddToCart: addToCart,
-              isDark: isDark,
-            );
-          case 1:
-            return CartPage(
-              cartItems: cartItems,
-              onRemoveItem: removeFromCart,
-              onUpdateQuantity: updateQuantity,
-              onClearCart: clearCart,
-              onOrderPlaced: addToOrderHistory,
-              isDark: isDark,
-            );
-          case 2:
-            return OrdersPage(
-              orders: orderHistory.map((order) {
-                return {
-                  ...order,
-                  'date': DateTime.parse(order['date']),
-                  'estimatedDelivery': DateTime.parse(order['estimatedDelivery']),
-                };
-              }).toList(),
-              isDark: isDark,
-            );
-          case 3:
-            return ProfilePage(
-              isDark: isDark,
-              onToggleTheme: toggleTheme,
-            );
-          default:
-            return Container();
-        }
-      },
     );
   }
 }

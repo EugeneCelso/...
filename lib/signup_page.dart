@@ -10,86 +10,60 @@ class SignupPage extends StatefulWidget {
 }
 
 class _SignupPageState extends State<SignupPage> {
-  final box = Hive.box("shoestore_db");
+  final box = Hive.box("folio_db");
   final TextEditingController _username = TextEditingController();
   final TextEditingController _password = TextEditingController();
   final TextEditingController _confirmPassword = TextEditingController();
-  final TextEditingController _email = TextEditingController();
-  final TextEditingController _fullName = TextEditingController();
 
   String errorMsg = "";
   bool hidePassword = true;
   bool hideConfirmPassword = true;
-  bool isDark = true;
+  bool isDark = false;
 
   @override
   void initState() {
     super.initState();
-    isDark = box.get("isDark", defaultValue: true);
+    isDark = box.get("isDark", defaultValue: false);
   }
 
+  Color get _bg => isDark ? Color(0xFF0D0D0D) : Color(0xFFF5F0E8);
+  Color get _card => isDark ? Color(0xFF1A1410) : Color(0xFFFFFFFF);
+  Color get _text => isDark ? Color(0xFFE8D5B7) : Color(0xFF2C1810);
+  Color get _subtext => isDark ? Color(0xFF8B7355) : Color(0xFF9B7B5A);
+  Color get _border => isDark ? Color(0xFF3A2820) : Color(0xFFE8D5B7);
+
   Future<void> _signup() async {
-    // Validation
     if (_username.text.trim().isEmpty) {
-      setState(() {
-        errorMsg = "Username is required";
-      });
+      setState(() => errorMsg = "Username is required");
       return;
     }
-
     if (_password.text.trim().isEmpty) {
-      setState(() {
-        errorMsg = "Password is required";
-      });
+      setState(() => errorMsg = "Password is required");
       return;
     }
-
     if (_password.text.trim().length < 6) {
-      setState(() {
-        errorMsg = "Password must be at least 6 characters";
-      });
+      setState(() => errorMsg = "Password must be at least 6 characters");
       return;
     }
-
     if (_password.text.trim() != _confirmPassword.text.trim()) {
-      setState(() {
-        errorMsg = "Passwords do not match";
-      });
+      setState(() => errorMsg = "Passwords do not match");
       return;
     }
 
-    if (_email.text.trim().isEmpty || !_email.text.contains('@')) {
-      setState(() {
-        errorMsg = "Valid email is required";
-      });
-      return;
-    }
-
-    if (_fullName.text.trim().isEmpty) {
-      setState(() {
-        errorMsg = "Full name is required";
-      });
-      return;
-    }
-
-    // Save to Hive
     box.put("username", _username.text.trim());
     box.put("password", _password.text.trim());
-    box.put("email", _email.text.trim());
-    box.put("fullName", _fullName.text.trim());
-    box.put("biometrics", false); // Default to false
+    box.put("biometrics", false);
     box.put("accountCreated", DateTime.now().toIso8601String());
 
-    // Show success dialog and navigate to login
     showCupertinoDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) => CupertinoAlertDialog(
-        title: Text('Account Created! 🎉'),
-        content: Text('Your account has been successfully created. Please login to continue.'),
+        title: Text('Account Created! 📚'),
+        content: Text('Your account has been successfully created. Please sign in to continue.'),
         actions: [
           CupertinoDialogAction(
-            child: Text('Login'),
+            child: Text('Sign In'),
             onPressed: () {
               Navigator.pop(context);
               Navigator.pushReplacement(
@@ -103,241 +77,220 @@ class _SignupPageState extends State<SignupPage> {
     );
   }
 
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String placeholder,
+    required IconData icon,
+    bool obscure = false,
+    TextInputType keyboardType = TextInputType.text,
+    Widget? suffix,
+  }) {
+    return CupertinoTextField(
+      controller: controller,
+      placeholder: placeholder,
+      obscureText: obscure,
+      keyboardType: keyboardType,
+      prefix: Padding(
+        padding: EdgeInsets.only(left: 14),
+        child: Icon(icon, size: 18),
+      ),
+      suffix: suffix,
+      padding: EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _border),
+      ),
+      style: TextStyle(color: _text, fontSize: 15),
+      placeholderStyle: TextStyle(color: _subtext, fontSize: 15),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: isDark ? Color(0xFF000000) : CupertinoColors.white,
+      backgroundColor: _bg,
       child: SafeArea(
-        child: ListView(
-          padding: EdgeInsets.all(24),
-          children: [
-            SizedBox(height: 20),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(height: 24),
 
-            // Logo
-            Center(
-              child: ShaderMask(
-                shaderCallback: (bounds) => LinearGradient(
-                  colors: isDark
-                      ? [CupertinoColors.white, Color(0xFFAAAAAA)]
-                      : [CupertinoColors.black, Color(0xFF555555)],
-                ).createShader(bounds),
-                child: Text(
-                  'REALE\$T',
-                  style: TextStyle(
-                    fontSize: 48,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 3,
-                    color: CupertinoColors.white,
+              // Logo section
+              Center(
+                child: Column(
+                  children: [
+                    Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Color(0xFF2C1810), Color(0xFF8B4513)],
+                        ),
+                        borderRadius: BorderRadius.circular(22),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Color(0xFF8B4513).withOpacity(0.35),
+                            blurRadius: 20,
+                            offset: Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                        child: Text('📚', style: TextStyle(fontSize: 38)),
+                      ),
+                    ),
+                    SizedBox(height: 16),
+                    Text(
+                      'IVORY & INK',
+                      style: TextStyle(
+                        fontSize: 42,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 8,
+                        color: _text,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Your premium literary collection',
+                      style: TextStyle(fontSize: 13, color: _subtext),
+                    ),
+                  ],
+                ),
+              ),
+
+              SizedBox(height: 40),
+
+              Text(
+                'Create Account',
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: _text),
+              ),
+              SizedBox(height: 4),
+              Text(
+                'Join thousands of readers on IVORY & INK',
+                style: TextStyle(fontSize: 13, color: _subtext),
+              ),
+              SizedBox(height: 28),
+
+              // Username
+              _buildTextField(
+                controller: _username,
+                placeholder: 'Username',
+                icon: CupertinoIcons.person,
+              ),
+              SizedBox(height: 12),
+
+              // Password
+              _buildTextField(
+                controller: _password,
+                placeholder: 'Password',
+                icon: CupertinoIcons.lock,
+                obscure: hidePassword,
+                suffix: CupertinoButton(
+                  padding: EdgeInsets.only(right: 10),
+                  child: Icon(
+                    hidePassword ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
+                    size: 18,
+                  ),
+                  onPressed: () => setState(() => hidePassword = !hidePassword),
+                ),
+              ),
+              SizedBox(height: 12),
+
+              // Confirm Password
+              _buildTextField(
+                controller: _confirmPassword,
+                placeholder: 'Confirm Password',
+                icon: CupertinoIcons.lock_fill,
+                obscure: hideConfirmPassword,
+                suffix: CupertinoButton(
+                  padding: EdgeInsets.only(right: 10),
+                  child: Icon(
+                    hideConfirmPassword ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
+                    size: 18,
+                  ),
+                  onPressed: () => setState(() => hideConfirmPassword = !hideConfirmPassword),
+                ),
+              ),
+
+              SizedBox(height: 24),
+
+              // Error Message
+              if (errorMsg.isNotEmpty) ...[
+                Center(
+                  child: Container(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Color(0xFFFF3B30).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      errorMsg,
+                      style: TextStyle(color: Color(0xFFFF3B30), fontSize: 13),
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ),
-              ),
-            ),
-            SizedBox(height: 8),
-            Center(
-              child: Text(
-                'Create Your Account',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: CupertinoColors.systemGrey,
-                ),
-              ),
-            ),
-            SizedBox(height: 40),
+                SizedBox(height: 16),
+              ],
 
-            Text(
-              'Sign Up',
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.w700,
-                color: isDark ? CupertinoColors.white : CupertinoColors.black,
-              ),
-            ),
-            SizedBox(height: 24),
-
-            // Full Name
-            CupertinoTextField(
-              controller: _fullName,
-              placeholder: "Full Name",
-              prefix: Padding(
-                padding: EdgeInsets.only(left: 12),
-                child: Icon(CupertinoIcons.person_fill, size: 20),
-              ),
-              padding: EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? Color(0xFF1C1C1E) : CupertinoColors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: isDark ? null : Border.all(color: CupertinoColors.systemGrey4, width: 1),
-              ),
-              style: TextStyle(
-                color: isDark ? CupertinoColors.white : CupertinoColors.black,
-              ),
-            ),
-            SizedBox(height: 12),
-
-            // Email
-            CupertinoTextField(
-              controller: _email,
-              placeholder: "Email",
-              keyboardType: TextInputType.emailAddress,
-              prefix: Padding(
-                padding: EdgeInsets.only(left: 12),
-                child: Icon(CupertinoIcons.mail, size: 20),
-              ),
-              padding: EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? Color(0xFF1C1C1E) : CupertinoColors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: isDark ? null : Border.all(color: CupertinoColors.systemGrey4, width: 1),
-              ),
-              style: TextStyle(
-                color: isDark ? CupertinoColors.white : CupertinoColors.black,
-              ),
-            ),
-            SizedBox(height: 12),
-
-            // Username
-            CupertinoTextField(
-              controller: _username,
-              placeholder: "Username",
-              prefix: Padding(
-                padding: EdgeInsets.only(left: 12),
-                child: Icon(CupertinoIcons.person, size: 20),
-              ),
-              padding: EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? Color(0xFF1C1C1E) : CupertinoColors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: isDark ? null : Border.all(color: CupertinoColors.systemGrey4, width: 1),
-              ),
-              style: TextStyle(
-                color: isDark ? CupertinoColors.white : CupertinoColors.black,
-              ),
-            ),
-            SizedBox(height: 12),
-
-            // Password
-            CupertinoTextField(
-              controller: _password,
-              placeholder: "Password",
-              obscureText: hidePassword,
-              prefix: Padding(
-                padding: EdgeInsets.only(left: 12),
-                child: Icon(CupertinoIcons.lock, size: 20),
-              ),
-              suffix: CupertinoButton(
-                padding: EdgeInsets.only(right: 8),
-                child: Icon(
-                  hidePassword ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
-                  size: 20,
-                ),
-                onPressed: () {
-                  setState(() {
-                    hidePassword = !hidePassword;
-                  });
-                },
-              ),
-              padding: EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? Color(0xFF1C1C1E) : CupertinoColors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: isDark ? null : Border.all(color: CupertinoColors.systemGrey4, width: 1),
-              ),
-              style: TextStyle(
-                color: isDark ? CupertinoColors.white : CupertinoColors.black,
-              ),
-            ),
-            SizedBox(height: 12),
-
-            // Confirm Password
-            CupertinoTextField(
-              controller: _confirmPassword,
-              placeholder: "Confirm Password",
-              obscureText: hideConfirmPassword,
-              prefix: Padding(
-                padding: EdgeInsets.only(left: 12),
-                child: Icon(CupertinoIcons.lock_fill, size: 20),
-              ),
-              suffix: CupertinoButton(
-                padding: EdgeInsets.only(right: 8),
-                child: Icon(
-                  hideConfirmPassword ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
-                  size: 20,
-                ),
-                onPressed: () {
-                  setState(() {
-                    hideConfirmPassword = !hideConfirmPassword;
-                  });
-                },
-              ),
-              padding: EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? Color(0xFF1C1C1E) : CupertinoColors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: isDark ? null : Border.all(color: CupertinoColors.systemGrey4, width: 1),
-              ),
-              style: TextStyle(
-                color: isDark ? CupertinoColors.white : CupertinoColors.black,
-              ),
-            ),
-            SizedBox(height: 24),
-
-            // Error Message
-            if (errorMsg.isNotEmpty)
-              Padding(
-                padding: EdgeInsets.only(bottom: 16),
-                child: Text(
-                  errorMsg,
-                  style: TextStyle(
-                    color: Color(0xFFFF3B30),
-                    fontSize: 14,
+              // Create Account Button
+              CupertinoButton(
+                padding: EdgeInsets.zero,
+                onPressed: _signup,
+                child: Container(
+                  width: double.infinity,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Color(0xFF8B4513), Color(0xFFD2691E)],
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0xFF8B4513).withOpacity(0.4),
+                        blurRadius: 14,
+                        offset: Offset(0, 5),
+                      ),
+                    ],
                   ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-
-            // Sign Up Button
-            CupertinoButton(
-              padding: EdgeInsets.zero,
-              onPressed: _signup,
-              child: Container(
-                width: double.infinity,
-                height: 56,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: isDark
-                        ? [CupertinoColors.white, Color(0xFFDDDDDD)]
-                        : [CupertinoColors.black, Color(0xFF333333)],
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  border: isDark ? null : Border.all(color: CupertinoColors.systemGrey4, width: 1),
-                ),
-                child: Center(
-                  child: Text(
-                    'CREATE ACCOUNT',
-                    style: TextStyle(
-                      color: isDark ? CupertinoColors.black : CupertinoColors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1,
+                  child: Center(
+                    child: Text(
+                      'CREATE ACCOUNT',
+                      style: TextStyle(
+                        color: Color(0xFFFFFFFF),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 2,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            SizedBox(height: 16),
 
-            // Already have account
-            Center(
-              child: CupertinoButton(
-                padding: EdgeInsets.zero,
-                child: Text('Already have an account? Sign In'),
-                onPressed: () {
-                  Navigator.pop(context);
-                },
+              SizedBox(height: 20),
+
+              // Already have account
+              Center(
+                child: CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  child: Text(
+                    'Already have an account? Sign In',
+                    style: TextStyle(
+                      color: Color(0xFF8B4513),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  onPressed: () => Navigator.pop(context),
+                ),
               ),
-            ),
-            SizedBox(height: 40),
-          ],
+
+              SizedBox(height: 40),
+            ],
+          ),
         ),
       ),
     );
